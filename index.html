@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Método Nicolas</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+
+<style>
+body { font-family: Arial; background:#000; color:white; }
+.container { max-width:900px; margin:auto; padding:20px; }
+
+input, select {
+width:100%;
+padding:10px;
+margin:5px 0;
+border-radius:10px;
+border:none;
+}
+
+.grid3 {
+display:grid;
+grid-template-columns:repeat(3,1fr);
+gap:5px;
+}
+
+button {
+width:100%;
+padding:15px;
+margin-top:10px;
+border-radius:10px;
+border:none;
+background:#22c55e;
+font-weight:bold;
+}
+
+.card {
+padding:20px;
+border-radius:10px;
+margin-top:10px;
+text-align:center;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>MÉTODO NICOLAS</h1>
+
+<input id="nome" placeholder="Nome">
+<input id="idade" placeholder="Idade">
+<input id="peso" placeholder="Peso (kg)">
+<input id="perna" placeholder="Comprimento perna (m)">
+
+<select id="sexo">
+<option value="M">Masculino</option>
+<option value="F">Feminino</option>
+</select>
+
+<select id="treino">
+<option value="1">Treinado</option>
+<option value="0">Não Treinado</option>
+</select>
+
+<h3>Extensão Direita</h3>
+<div class="grid3">
+<input id="ed1"><input id="ed2"><input id="ed3">
+</div>
+
+<h3>Extensão Esquerda</h3>
+<div class="grid3">
+<input id="ee1"><input id="ee2"><input id="ee3">
+</div>
+
+<h3>Flexão Direita</h3>
+<div class="grid3">
+<input id="fd1"><input id="fd2"><input id="fd3">
+</div>
+
+<h3>Flexão Esquerda</h3>
+<div class="grid3">
+<input id="fe1"><input id="fe2"><input id="fe3">
+</div>
+
+<button onclick="calc()">CALCULAR</button>
+
+<div id="res"></div>
+
+<canvas id="grafico"></canvas>
+
+<button onclick="gerarPDF()">GERAR PDF</button>
+
+</div>
+
+<script>
+
+let chart = null;
+let resultado = {};
+
+function calc(){
+
+let nome = document.getElementById("nome").value;
+let idade = +document.getElementById("idade").value || 0;
+let sexo = document.getElementById("sexo").value;
+let treino = document.getElementById("treino").value;
+
+let peso = +document.getElementById("peso").value || 1;
+let perna = +document.getElementById("perna").value || 1;
+
+function m(a,b,c){ return Math.max(a||0,b||0,c||0); }
+
+let ed = m(+ed1.value,+ed2.value,+ed3.value);
+let ee = m(+ee1.value,+ee2.value,+ee3.value);
+let fd = m(+fd1.value,+fd2.value,+fd3.value);
+let fe = m(+fe1.value,+fe2.value,+fe3.value);
+
+let ted = ed*perna;
+let tee = ee*perna;
+let tfd = fd*perna;
+let tfe = fe*perna;
+
+let hq = ((tfd/ted||0)+(tfe/tee||0))/2;
+let assim = (
+(Math.abs(ted-tee)/(Math.max(ted,tee)||1)*100)+
+(Math.abs(tfd-tfe)/(Math.max(tfd,tfe)||1)*100)
+)/2;
+
+let rel = (ted+tee+tfd+tfe)/4/peso;
+
+// SCORE
+let score = 100;
+if(hq < 0.5) score -= 30;
+if(assim > 15) score -= 30;
+if(rel < 2) score -= 20;
+
+let nivelScore = score > 80 ? "Excelente" : score > 60 ? "Bom" : "Risco";
+
+resultado = {nome, idade, sexo, treino, hq, assim, rel, score, nivelScore};
+
+document.getElementById("res").innerHTML = `
+<h3>${nome}</h3>
+<p>${sexo}</p>
+
+<div class="card">
+<h2>Score: ${score}</h2>
+<p>${nivelScore}</p>
+</div>
+
+<div class="card">H:Q ${hq.toFixed(2)}</div>
+<div class="card">Assimetria ${assim.toFixed(1)}%</div>
+<div class="card">Torque Relativo ${rel.toFixed(2)}</div>
+`;
+
+// gráfico
+let ctx = document.getElementById("grafico");
+
+if(chart) chart.destroy();
+
+chart = new Chart(ctx,{
+type:'bar',
+data:{
+labels:['Ext D','Ext E','Flex D','Flex E'],
+datasets:[{
+data:[ted,tee,tfd,tfe],
+backgroundColor:['#22c55e','#eab308','#ef4444','#22c55e']
+}]
+}
+});
+
+}
+
+function gerarPDF(){
+
+if(!resultado.nome){
+alert("Faça o cálculo primeiro!");
+return;
+}
+
+const { jsPDF } = window.jspdf;
+let doc = new jsPDF();
+
+// CORES
+let corScore = resultado.score > 80 ? [34,197,94] :
+               resultado.score > 60 ? [234,179,8] :
+               [239,68,68];
+
+// LOGO (opcional, sem quebrar)
+try{
+let logo = new Image();
+logo.src = "logo.png";
+doc.addImage(logo,"PNG",150,10,40,20);
+}catch(e){}
+
+// TÍTULO
+doc.setFontSize(18);
+doc.text("RELATÓRIO CLÍNICO",20,20);
+
+// DADOS
+doc.setFontSize(12);
+doc.text(`Nome: ${resultado.nome}`,20,40);
+doc.text(`Idade: ${resultado.idade}`,20,50);
+doc.text(`Sexo: ${resultado.sexo}`,20,60);
+
+// SCORE
+doc.setTextColor(...corScore);
+doc.setFontSize(16);
+doc.text(`Score: ${resultado.score}`,20,80);
+
+doc.setTextColor(0,0,0);
+doc.setFontSize(12);
+doc.text(`Classificação: ${resultado.nivelScore}`,20,90);
+
+// RESULTADOS
+doc.text(`H:Q: ${resultado.hq.toFixed(2)}`,20,110);
+doc.text(`Assimetria: ${resultado.assim.toFixed(1)}%`,20,120);
+doc.text(`Torque Relativo: ${resultado.rel.toFixed(2)}`,20,130);
+
+// GRÁFICO
+let canvas = document.getElementById("grafico");
+let img = canvas.toDataURL("image/png");
+doc.addImage(img,"PNG",20,140,170,80);
+
+// EXPLICAÇÃO
+doc.addPage();
+doc.setFontSize(14);
+doc.text("ANÁLISE CLÍNICA",20,20);
+
+doc.setFontSize(11);
+
+let texto = `
+Score geral indica o nível de risco do aluno.
+
+H:Q avalia equilíbrio muscular.
+Assimetria mostra diferença entre membros.
+Torque relativo indica força proporcional ao peso.
+
+Recomendações:
+- Fortalecimento muscular
+- Treino unilateral
+- Correção de desequilíbrios
+`;
+
+doc.text(texto,20,40);
+
+doc.save("relatorio.pdf");
+
+}
+
+</script>
+
+</body>
+</html>
